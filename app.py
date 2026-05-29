@@ -2,6 +2,8 @@ import streamlit as st
 import sqlite3
 import hashlib
 from datetime import datetime
+import pandas as pd
+import plotly.express as px
 
 st.set_page_config(page_title="HealthGuard AI", page_icon="🩺")
 
@@ -100,7 +102,7 @@ def get_health_logs(username):
                sugar_level, sleep_hours, stress_level, symptoms, created_at
         FROM health_logs
         WHERE username = ?
-        ORDER BY created_at DESC
+        ORDER BY created_at ASC
     """, (username,))
     rows = cur.fetchall()
     conn.close()
@@ -253,11 +255,22 @@ else:
         if not rows:
             st.write("No health data yet. Go to **Health Data Entry** to add your first record.")
         else:
-            latest = rows[0]
+            # Create DataFrame
+            df = pd.DataFrame(rows, columns=[
+                "age", "gender", "height_cm", "weight_kg",
+                "systolic_bp", "diastolic_bp", "sugar_level",
+                "sleep_hours", "stress_level", "symptoms", "created_at"
+            ])
+            df["created_at"] = pd.to_datetime(df["created_at"])
+            df["Date"] = df["created_at"].dt.date
+            df["Time"] = df["created_at"].dt.time
+
+            # Use latest entry
+            latest = df.iloc[-1]
             (
                 age, gender, height_cm, weight_kg,
                 systolic_bp, diastolic_bp, sugar_level,
-                sleep_hours, stress_level, symptoms, created_at
+                sleep_hours, stress_level, symptoms, created_at, _, _
             ) = latest
 
             bmi = weight_kg / ((height_cm / 100) ** 2)
@@ -296,5 +309,36 @@ else:
             st.write("✅ Log your health data daily")
             st.write("✅ Take your medicines on time")
             st.write("✅ Get regular checkups as advised by your doctor")
+
+            # Charts
+            st.subheader("Health Trends Over Time")
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                fig_bp = px.line(df, x="Date", y=["systolic_bp", "diastolic_bp"], 
+                                 title="Blood Pressure Over Time",
+                                 labels={"value": "BP (mmHg)", "variable": "BP Type"})
+                st.plotly_chart(fig_bp, use_container_width=True)
+            
+            with col2:
+                fig_sugar = px.line(df, x="Date", y="sugar_level", 
+                                    title="Blood Sugar Over Time",
+                                    labels={"sugar_level": "Sugar (mg/dL)"})
+                st.plotly_chart(fig_sugar, use_container_width=True)
+
+            col3, col4 = st.columns(2)
+            
+            with col3:
+                fig_sleep = px.line(df, x="Date", y="sleep_hours", 
+                                    title="Sleep Over Time",
+                                    labels={"sleep_hours": "Sleep (hours)"})
+                st.plotly_chart(fig_sleep, use_container_width=True)
+            
+            with col4:
+                fig_stress = px.line(df, x="Date", y="stress_level", 
+                                     title="Stress Level Over Time",
+                                     labels={"stress_level": "Stress (1–5)"})
+                st.plotly_chart(fig_stress, use_container_width=True)
 
             st.caption("⚠️ This system is for preventive monitoring only. It is not a substitute for professional medical advice.")
